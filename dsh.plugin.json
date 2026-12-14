@@ -10,7 +10,7 @@
   "license": "MIT",
   "homepage": "https://github.com/snaiheihei/dsh-snail-memory#readme",
   "repository": "https://github.com/snaiheihei/dsh-snail-memory",
-  "harnessVersion": ">=0.2.1-rc.3 <0.4.0-0",
+  "harnessVersion": ">=0.2.1-rc.3 <0.3.0-0 || >=0.3.0-rc.1 <0.4.0-0",
   "entry": "dist/index.js",
   "permissions": [
     "storage"
@@ -22,7 +22,7 @@
   ],
   "category": "tools",
   "engines": {
-    "dsh": ">=0.2.1-rc.3 <0.4.0-0"
+    "dsh": ">=0.2.1-rc.3 <0.3.0-0 || >=0.3.0-rc.1 <0.4.0-0"
   },
   "components": {
     "host": "dist/index.js",

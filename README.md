@@ -6,7 +6,7 @@ DeepSeek Harness（dsh）插件：单用户、**全局 / workspace 分层**的�
 
 - npm 包名：`dsh-snail-memory`
 - 源码：<https://github.com/snaiheihei/dsh-snail-memory>
-- 兼容：dsh `>=0.2.1-rc.3 <0.3.0-0`，Node `>=22.19.0`
+- 兼容：dsh `>=0.2.1-rc.3 <0.3.0-0 || >=0.3.0-rc.1 <0.4.0-0`，Node `>=22.19.0`
 - 协议：MIT
 
 ## 功能
