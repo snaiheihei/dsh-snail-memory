@@ -1,6 +1,6 @@
 {
   "name": "dsh-snail-memory",
-  "version": "0.1.7",
+  "version": "0.1.8",
   "description": "Layered single-user memory for DeepSeek Harness, with a web panel, an in-context index and on-demand records.",
   "type": "module",
   "main": "dist/index.js",

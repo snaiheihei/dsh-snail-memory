@@ -436,6 +436,20 @@ export class MemoryStore {
     })
   }
 
+  /**
+   * Publish the maintenance gate together with the Session boundaries it depends on. Splitting these
+   * across `updateMeta` and `updateSessionState` would let a crash leave the gate closed over stale
+   * cursors, so both land in one authoritative revision.
+   */
+  async updateScheduling(
+    update: (meta: MemoryMeta, sessions: Record<string, SessionMemoryState>) => void | Promise<void>,
+  ): Promise<MemoryMeta> {
+    return this.transaction('memory-scheduling/update', async draft => {
+      await update(draft.meta, draft.sessions)
+      return structuredClone(draft.meta)
+    })
+  }
+
   async close(): Promise<void> {
     if (this.closed) return
     this.closed = true

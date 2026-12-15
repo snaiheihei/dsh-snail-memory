@@ -35,7 +35,7 @@
 
 ## 已文档化约束
 
-- 运行兼容范围为 Node `>=22.19.0`、dsh `>=0.2.1-rc.3 <0.3.0-0`。 — `package.json:48-51`；`dsh.plugin.json:13,24-26`
+- 运行兼容范围为 Node `>=22.19.0`、dsh `>=0.2.1-rc.3 <0.3.0-0 || >=0.3.0-rc.1 <0.4.0-0`。 — `package.json:48-51`；`dsh.plugin.json:13,24-26`
 - 记忆按 global / workspace 分层，Session 显式选择；注入只追加用户消息，不改写、替换或删除既有会话消息。 — `README.md:12-22`
 - `state.v2.json` 是唯一权威状态，Markdown 投影可重建；审计日志只记录操作元数据。 — `README.md:85-102`
 - 同一数据根目录仅一个写者，其余 Host 只读；写锁包含心跳、stale 回收和 fencing。 — `README.md:22`；`src/store/lock.ts`

@@ -161,6 +161,8 @@ export class LifecycleScheduler {
         if (meta.nextRetentionAt === null) {
           meta.nextRetentionAt = new Date(this.now().getTime() + this.retentionDelayMs).toISOString()
         }
+        // A closed gate keeps retention but must not re-arm work the user turned off.
+        if (!meta.maintenanceEnabled) return
         for (const consolidation of Object.values(meta.workspaceConsolidation)) {
           if (consolidation.dirty && consolidation.nextConsolidationAt === null) {
             consolidation.nextConsolidationAt = new Date(this.now().getTime() + this.consolidationDelayMs).toISOString()
@@ -173,9 +175,10 @@ export class LifecycleScheduler {
           meta.pending[kind] = intent
         }
       })
+      const armed = this.store.getMeta().maintenanceEnabled
       for (const [kind, intent] of deferred) {
         if (this.deferredIntents.get(kind)?.id === intent.id) this.deferredIntents.delete(kind)
-        this.logActivity(intent, 'intent-created')
+        if (armed) this.logActivity(intent, 'intent-created')
       }
     } catch (error) {
       this.started = false
@@ -248,6 +251,7 @@ export class LifecycleScheduler {
    * the run never saw.
    */
   async markDirty(workspaceId: string): Promise<void> {
+    if (!this.maintenanceEnabled) return
     const consolidating = this.isConsolidating(workspaceId)
     await this.store.updateMeta(meta => {
       const consolidation = meta.workspaceConsolidation[workspaceId] ??= {
@@ -264,6 +268,7 @@ export class LifecycleScheduler {
   }
 
   async markGlobalDirty(): Promise<void> {
+    if (!this.maintenanceEnabled) return
     const consolidating = this.isConsolidating('global')
     await this.store.updateMeta(meta => {
       meta.globalDirty = true
@@ -372,6 +377,21 @@ export class LifecycleScheduler {
     return this.queue
   }
 
+  /** Whether the authoritative gate currently admits automatic distillation and consolidation. */
+  get maintenanceEnabled(): boolean {
+    return this.store.getMeta().maintenanceEnabled
+  }
+
+  /** Recompute the timer after the gate flipped; a closed gate keeps only the retention deadline. */
+  refresh(): void {
+    this.schedule()
+  }
+
+  /** True while a caller outside this scheduler waits on a consolidation of this kind. */
+  hasManualRequest(kind: string): boolean {
+    return this.consolidationRequests.has(kind)
+  }
+
   async dispose(): Promise<void> {
     this.disposed = true
     await this.stop()
@@ -417,7 +437,7 @@ export class LifecycleScheduler {
   }
 
   private async putIntent(kind: string, createdAt: string): Promise<void> {
-    if (this.disposed) return
+    if (this.disposed || !this.maintenanceEnabled) return
     const id = randomUUID()
     let intent: LifecycleIntent = {
       id, kind, createdAt, ...(kind.startsWith('idle:') ? { generation: id } : {}),
@@ -454,10 +474,15 @@ export class LifecycleScheduler {
       if (!this.started) return
       const meta = this.store.getMeta()
       const now = this.now().getTime()
-      const due = Object.entries(meta.pending).find(([, value]) => this.dueAt(value) <= now)
-      const workspaceDue = Object.entries(meta.workspaceConsolidation).find(([, consolidation]) => consolidation.dirty
-        && consolidation.nextConsolidationAt !== null && new Date(consolidation.nextConsolidationAt).getTime() <= now)
-      const globalConsolidationDue = meta.globalDirty && meta.nextGlobalConsolidationAt !== null
+      // A closed gate still runs retention and any consolidation the user asked for explicitly.
+      const armed = meta.maintenanceEnabled
+      const due = Object.entries(meta.pending).find(([kind, value]) => this.dueAt(value) <= now
+        && (armed || kind === 'retention' || this.consolidationRequests.has(kind)))
+      const workspaceDue = Object.entries(meta.workspaceConsolidation).find(([id, consolidation]) => consolidation.dirty
+        && consolidation.nextConsolidationAt !== null && new Date(consolidation.nextConsolidationAt).getTime() <= now
+        && (armed || this.consolidationRequests.has(`consolidate:${encodeURIComponent(id)}`)))
+      const globalConsolidationDue = (armed || this.consolidationRequests.has('global-consolidate'))
+        && meta.globalDirty && meta.nextGlobalConsolidationAt !== null
         && new Date(meta.nextGlobalConsolidationAt).getTime() <= now
       const retentionDue = meta.nextRetentionAt !== null && new Date(meta.nextRetentionAt).getTime() <= now
       if (!due && !workspaceDue && !globalConsolidationDue && !retentionDue) break
@@ -700,11 +725,17 @@ export class LifecycleScheduler {
     if (this.timer) clearTimeout(this.timer)
     const meta = this.store.getMeta()
     const now = this.now().getTime()
-    const times = Object.values(meta.pending).map(value => this.dueAt(value))
-    for (const consolidation of Object.values(meta.workspaceConsolidation)) {
-      if (consolidation.dirty && consolidation.nextConsolidationAt) times.push(new Date(consolidation.nextConsolidationAt).getTime())
+    const armed = meta.maintenanceEnabled
+    const times = Object.entries(meta.pending)
+      .filter(([kind]) => armed || kind === 'retention' || this.consolidationRequests.has(kind))
+      .map(([, value]) => this.dueAt(value))
+    for (const [id, consolidation] of Object.entries(meta.workspaceConsolidation)) {
+      if (!consolidation.dirty || !consolidation.nextConsolidationAt) continue
+      if (!armed && !this.consolidationRequests.has(`consolidate:${encodeURIComponent(id)}`)) continue
+      times.push(new Date(consolidation.nextConsolidationAt).getTime())
     }
-    if (meta.globalDirty && meta.nextGlobalConsolidationAt) times.push(new Date(meta.nextGlobalConsolidationAt).getTime())
+    if ((armed || this.consolidationRequests.has('global-consolidate'))
+      && meta.globalDirty && meta.nextGlobalConsolidationAt) times.push(new Date(meta.nextGlobalConsolidationAt).getTime())
     if (meta.nextRetentionAt) times.push(new Date(meta.nextRetentionAt).getTime())
     if (times.length === 0) {
       this.timer = undefined

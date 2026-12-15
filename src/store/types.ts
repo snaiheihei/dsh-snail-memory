@@ -146,6 +146,13 @@ export interface SessionMemoryState {
   /** The independently selectable workspace used only for recall and detail reads. */
   selectedWorkspaceId?: WorkspaceId
   distillationCursor?: SessionDistillationCursor
+  /**
+   * Lowest transcript sequence a re-enabled Session may still distill. Set while automatic
+   * maintenance is off so events that predate the re-enable stay out of memory without a timestamp.
+   */
+  resumeFromSeq?: number
+  /** Transcript was unreadable when maintenance resumed, so the boundary needs a refresh on wake. */
+  needsResumeBoundary?: boolean
   /** Null is explicit: older superseded generations must not be resurrected after commit/disable. */
   activeDesired: ActiveDesiredInjection | null
   readonly layers: Record<MemoryLayer, LayerMemoryState>
@@ -174,6 +181,8 @@ export interface WorkspaceConsolidationMeta {
 }
 
 export interface MemoryMeta {
+  /** Gates automatic distillation and consolidation only; retention and explicit writes ignore it. */
+  maintenanceEnabled: boolean
   workspaceConsolidation: Record<string, WorkspaceConsolidationMeta>
   globalDirty: boolean
   nextGlobalConsolidationAt: string | null

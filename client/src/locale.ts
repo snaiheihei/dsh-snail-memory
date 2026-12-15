@@ -120,6 +120,14 @@ const en = {
   environmentFact: 'Environment fact',
   troubleshooting: 'Troubleshooting',
   longTermDecision: 'Long-term decision',
+  maintenanceSection: 'Automatic maintenance',
+  maintenanceSectionHelp: 'Background distillation and consolidation on their own schedule. Turning it off discards queued work and releases where each conversation was read up to.',
+  maintenanceOn: 'Enabled',
+  maintenanceOff: 'Paused',
+  maintenanceOnNote: 'Conversations are distilled and consolidated automatically.',
+  maintenanceOffNote: 'Nothing is distilled or consolidated automatically. Retention, manual consolidation and /memory remember still work, and re-enabling starts from the current conversation position.',
+  maintenanceEnabledNow: 'Automatic maintenance resumed from the current conversation position.',
+  maintenanceDisabledNow: 'Automatic maintenance stopped and queued work discarded.',
 } as const
 
 export const copy = {
@@ -246,6 +254,14 @@ export const copy = {
     environmentFact: '环境事实',
     troubleshooting: '故障排查',
     longTermDecision: '长期决策',
+    maintenanceSection: '自动维护',
+    maintenanceSectionHelp: '后台按计划执行蒸馏与整合。关闭后会丢弃队列中尚未执行的任务，并释放各会话已读取到的位置。',
+    maintenanceOn: '已开启',
+    maintenanceOff: '已暂停',
+    maintenanceOnNote: '对话会被自动蒸馏并整合。',
+    maintenanceOffNote: '不再自动蒸馏与整合。保留期清理、手动整合和 /memory remember 仍然可用；重新开启后从当前对话位置开始记忆。',
+    maintenanceEnabledNow: '自动维护已恢复，从当前对话位置开始。',
+    maintenanceDisabledNow: '自动维护已停止，队列中的任务已丢弃。',
   } satisfies Record<keyof typeof en, string>,
 } as const
 

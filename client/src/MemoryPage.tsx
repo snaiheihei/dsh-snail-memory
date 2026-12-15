@@ -108,7 +108,10 @@ export function MemoryPage({ sessionId, store, t }: MemoryPageProps) {
   }, [sessionId, store])
   useEffect(() => {
     if (tab === 'workspaces') void store.loadWorkspaces()
-    if (tab === 'settings') void store.loadSettings()
+    if (tab === 'settings') {
+      void store.loadSettings()
+      void store.loadStatus()
+    }
   }, [store, tab])
   useEffect(() => {
     if (tab === 'workspaces' && selectedWorkspaceId !== undefined) {
@@ -786,7 +789,23 @@ function SettingsPanel({ store, t }: { readonly store: MemoryClientStore; readon
     },
   })
   const [saving, setSaving] = useState(false)
+  const [toggling, setToggling] = useState(false)
   const [feedback, setFeedback] = useState<{ kind: 'status' | 'alert'; text: string } | null>(null)
+  const maintenance = store.getStatus()?.maintenanceEnabled
+
+  const toggleMaintenance = async (): Promise<void> => {
+    if (toggling || maintenance === undefined) return
+    setToggling(true)
+    setFeedback(null)
+    try {
+      const result = await store.setMaintenance(!maintenance)
+      setFeedback({ kind: 'status', text: t(result.enabled ? 'maintenanceEnabledNow' : 'maintenanceDisabledNow') })
+    } catch (reason) {
+      setFeedback({ kind: 'alert', text: reason instanceof Error ? reason.message : String(reason) })
+    } finally {
+      setToggling(false)
+    }
+  }
 
   useEffect(() => {
     if (settings !== undefined) {
@@ -847,6 +866,28 @@ function SettingsPanel({ store, t }: { readonly store: MemoryClientStore; readon
 
   return (
     <form className="snail-memory-settings" onSubmit={event => { event.preventDefault(); void save() }}>
+      <div className="snail-memory-section">
+        <div className="snail-memory-section-head">
+          <h2>{t('maintenanceSection')}</h2>
+          <p>{t('maintenanceSectionHelp')}</p>
+        </div>
+        <div className="snail-memory-fields">
+          <button
+            type="button"
+            className="snail-memory-switch"
+            role="switch"
+            aria-checked={maintenance === true}
+            disabled={maintenance === undefined || toggling || saving}
+            onClick={() => { void toggleMaintenance() }}
+          >
+            <span className="snail-memory-switch-track" aria-hidden="true"><span className="snail-memory-switch-thumb" /></span>
+            {maintenance === undefined ? t('loading') : maintenance ? t('maintenanceOn') : t('maintenanceOff')}
+          </button>
+          {maintenance !== undefined && (
+            <p className="snail-memory-switch-note">{t(maintenance ? 'maintenanceOnNote' : 'maintenanceOffNote')}</p>
+          )}
+        </div>
+      </div>
       {SETTINGS_SECTIONS.map(section => (
         <div className="snail-memory-section" key={section.id}>
           <div className="snail-memory-section-head">

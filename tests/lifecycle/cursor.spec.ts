@@ -253,3 +253,26 @@ describe('session distillation cursor', { timeout: 15_000 }, () => {
     expect(store.list({ kind: 'global' }).entries).toEqual([])
   })
 })
+
+describe('resume boundary', { timeout: 20_000 }, () => {
+  it('skips the paused range and clears the boundary once a cursor is written', async () => {
+    const events: Record<string, TranscriptEvent[]> = { 'session-1': [event(1, 'before pause')] }
+    const { service, store, prompts } = await setup(events, [candidate('First'), candidate('Second')])
+    await store.updateSessionState('session-1', state => { state.workspaceId = workspaceId('workspace-1') })
+    await service.runIntent('review:session-1')
+
+    await service.setMaintenanceEnabled(false)
+    events['session-1']!.push(event(2, 'during pause'), event(3, 'during pause'))
+    await service.setMaintenanceEnabled(true)
+    prompts.length = 0
+
+    events['session-1']!.push(event(4, 'after resume'))
+    await service.runIntent('review:session-1')
+
+    expect(prompts).toHaveLength(1)
+    expect(prompts[0]).toContain('after resume')
+    expect(prompts[0]).not.toContain('during pause')
+    expect(store.getSessionState('session-1').resumeFromSeq).toBeUndefined()
+    expect(store.getSessionState('session-1').distillationCursor).toMatchObject({ lastEventSeq: 4, offset: 0 })
+  })
+})

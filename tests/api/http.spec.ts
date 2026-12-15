@@ -173,3 +173,24 @@ describe('Snail Memory HTTP RPC', () => {
     expect(calls).toBe(0)
   })
 })
+
+describe('setMaintenance RPC validation', () => {
+  it('dispatches a boolean gate change and rejects a missing or non-boolean flag', async () => {
+    const seen: unknown[] = []
+    const { handler } = setup(async (method, payload) => {
+      seen.push(payload)
+      return { enabled: false, droppedIntents: 2 }
+    })
+
+    const ok = await request(handler, { url: '/snail-memory/rpc/setMaintenance', body: JSON.stringify({ enabled: false }) })
+    expect(ok).toMatchObject({ status: 200, body: { ok: true, value: { enabled: false, droppedIntents: 2 } } })
+    expect(seen).toEqual([{ enabled: false }])
+
+    for (const body of ['{}', JSON.stringify({ enabled: 'off' }), JSON.stringify({ enabled: 1 })]) {
+      const rejected = await request(handler, { url: '/snail-memory/rpc/setMaintenance', body })
+      expect(rejected.status).toBe(400)
+      expect(rejected.body).toMatchObject({ ok: false, error: { code: 'invalid-request' } })
+    }
+    expect(seen).toHaveLength(1)
+  })
+})

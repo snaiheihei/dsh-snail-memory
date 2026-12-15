@@ -1,4 +1,4 @@
-import type { ConsolidateMemoryResult, MemorySettings, SessionStateView, WorkspaceView } from '../../src/contract.js'
+import type { ConsolidateMemoryResult, MemorySettings, MemoryStatus, SessionStateView, SetMaintenanceResult, WorkspaceView } from '../../src/contract.js'
 import type { MemoryCategory, MemoryEntry, MemoryId, MemoryIndex, MemoryLayer, MemoryScope, PromoteMemoryResult, WorkspaceId } from '../../src/store/types.js'
 import type { MemoryOperationResult, MemoryRpc } from './rpc.js'
 
@@ -33,10 +33,13 @@ export class MemoryClientStore {
   private readonly listeners = new Set<() => void>()
   private readonly eventTarget: EventTarget | undefined
   private settings: MemorySettings | undefined
+  private status: MemoryStatus | undefined
   private workspaces: readonly WorkspaceView[] | undefined
   private settingsRequest = 0
+  private statusRequest = 0
   private workspacesRequest = 0
   private trackSettings = false
+  private trackStatus = false
   private trackWorkspaces = false
   private revision = 0
   private disposed = false
@@ -78,6 +81,14 @@ export class MemoryClientStore {
 
   getSettingsError(): string | undefined {
     return this.errors.get('settings')
+  }
+
+  getStatus(): MemoryStatus | undefined {
+    return this.status
+  }
+
+  getMaintenanceError(): string | undefined {
+    return this.errors.get('maintenance')
   }
 
   getWorkspacesError(): string | undefined {
@@ -156,6 +167,37 @@ export class MemoryClientStore {
       this.publish()
     }
     return updated
+  }
+
+  async loadStatus(): Promise<MemoryStatus | undefined> {
+    if (this.disposed) return undefined
+    this.trackStatus = true
+    const request = ++this.statusRequest
+    try {
+      const status = await this.rpc.call('status', {})
+      if (this.disposed || request !== this.statusRequest) return undefined
+      this.status = status
+      this.errors.delete('maintenance')
+      this.publish()
+      return status
+    } catch (error) {
+      if (!this.disposed && request === this.statusRequest) {
+        this.errors.set('maintenance', messageOf(error))
+        this.publish()
+      }
+      return undefined
+    }
+  }
+
+  /** The Host owns the maintenance gate, so a rejected toggle is never mirrored locally. */
+  async setMaintenance(enabled: boolean): Promise<SetMaintenanceResult> {
+    const result = await this.rpc.call('setMaintenance', { enabled })
+    if (!this.disposed) {
+      this.statusRequest += 1
+      this.errors.delete('maintenance')
+      await this.refreshActive()
+    }
+    return result
   }
 
   async loadWorkspaces(): Promise<readonly WorkspaceView[] | undefined> {
@@ -280,6 +322,7 @@ export class MemoryClientStore {
       ...[...this.trackedSessions].map(sessionId => this.loadSession(sessionId)),
       ...[...this.trackedScopes.values()].map(scope => this.loadIndex(scope)),
       ...(this.trackSettings ? [this.loadSettings()] : []),
+      ...(this.trackStatus ? [this.loadStatus()] : []),
       ...(this.trackWorkspaces ? [this.loadWorkspaces()] : []),
     ])
   }

@@ -8,8 +8,8 @@ import { DEFAULT_MEMORY_SETTINGS } from './settings.js'
 import type { MemorySettingsStore } from './settings.js'
 import { retentionSweep } from './retention.js'
 import { scanSecrets } from '../safety/scanner.js'
-import type { MemorySettings } from '../contract.js'
-import type { MemoryStore } from '../store/store.js'
+import type { MemorySettings, SetMaintenanceResult } from '../contract.js'
+import { MemoryStoreReadonlyError, type MemoryStore } from '../store/store.js'
 import type { MemoryEntry, MemoryId, MemoryScope, PromoteMemoryResult, UpsertMemoryInput, WorkspaceId } from '../store/types.js'
 import { workspaceId } from '../store/types.js'
 import type { TranscriptEvent } from '../runtime.js'
@@ -104,6 +104,69 @@ export class MemoryLifecycleService {
 
   start(): Promise<void> {
     return this.scheduler.start()
+  }
+
+  /**
+   * Flip automatic maintenance. Closing the gate discards queued work and releases every distillation
+   * cursor; reopening anchors each Session at the transcript position it has reached now, so a pause
+   * never replays the conversation it was off for.
+   */
+  async setMaintenanceEnabled(enabled: boolean): Promise<SetMaintenanceResult> {
+    if (!this.store.writable) throw new MemoryStoreReadonlyError()
+    if (this.store.getMeta().maintenanceEnabled === enabled) return { enabled, droppedIntents: 0 }
+    let droppedIntents = 0
+    await this.store.updateScheduling(async (meta, sessions) => {
+      meta.maintenanceEnabled = enabled
+      meta.lastError = null
+      if (!enabled) {
+        for (const kind of Object.keys(meta.pending)) {
+          // Retention is unaffected, and a caller still awaiting its manual run keeps its intent.
+          if (kind === 'retention' || this.scheduler.hasManualRequest(kind)) continue
+          delete meta.pending[kind]
+          droppedIntents += 1
+        }
+        for (const consolidation of Object.values(meta.workspaceConsolidation)) {
+          consolidation.dirty = false
+          consolidation.nextConsolidationAt = null
+        }
+        meta.globalDirty = false
+        meta.nextGlobalConsolidationAt = null
+      }
+      for (const [sessionId, state] of Object.entries(sessions)) {
+        delete state.distillationCursor
+        delete state.resumeFromSeq
+        // While off nothing distills, so the boundary is only anchored on the way back in.
+        const head = enabled ? await this.transcriptHead(sessionId) : undefined
+        if (head === undefined) state.needsResumeBoundary = true
+        else {
+          state.resumeFromSeq = head
+          delete state.needsResumeBoundary
+        }
+      }
+    })
+    // Turns completed while paused must not shorten the first cadence after resuming.
+    if (enabled) this.counter.reset()
+    this.scheduler.refresh()
+    return { enabled, droppedIntents }
+  }
+
+  /** Record the wake-time transcript position for a Session the resume could not read directly. */
+  async resumeSessionBoundary(sessionId: string, events: readonly TranscriptEvent[]): Promise<void> {
+    if (this.store.getSessionState(sessionId).needsResumeBoundary !== true) return
+    await this.store.updateSessionState(sessionId, current => {
+      current.resumeFromSeq = events.reduce((max, event) => (event.seq > max ? event.seq : max), 0)
+      delete current.needsResumeBoundary
+    })
+  }
+
+  private async transcriptHead(sessionId: string): Promise<number | undefined> {
+    if (!this.options.transcriptEvents) return undefined
+    try {
+      const events = await this.options.transcriptEvents(sessionId)
+      return events.reduce((max, event) => (event.seq > max ? event.seq : max), 0)
+    } catch {
+      return undefined
+    }
   }
 
   stop(): Promise<void> {

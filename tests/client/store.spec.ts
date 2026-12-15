@@ -2,7 +2,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { MemoryClientStore } from '../../client/src/store.js'
 import type { MemorySettings } from '../../src/contract.js'
-import { deferred, ENTRY, FakeRpc, GLOBAL_SCOPE, memoryIndex, sessionState, WORKSPACE_SCOPE } from './fixtures.js'
+import { deferred, ENTRY, FakeRpc, GLOBAL_SCOPE, memoryIndex, memoryStatus, sessionState, WORKSPACE_SCOPE } from './fixtures.js'
 
 const DEFAULT_RETENTION_DAYS = {
   'environment-fact': 30,
@@ -152,5 +152,36 @@ describe('MemoryClientStore', () => {
     await loading
 
     expect(store.getSession('session-1')).toBeUndefined()
+  })
+})
+
+describe('maintenance gate in the client store', () => {
+  it('treats the Host as the only authority for the gate', async () => {
+    let enabled = true
+    const rpc = new FakeRpc()
+      .on('status', () => memoryStatus({ maintenanceEnabled: enabled }))
+      .on('setMaintenance', ({ enabled: next }) => { enabled = next; return { enabled: next, droppedIntents: 1 } })
+    const store = new MemoryClientStore(rpc)
+
+    await store.loadStatus()
+    expect(store.getStatus()?.maintenanceEnabled).toBe(true)
+
+    await store.setMaintenance(false)
+
+    expect(store.getStatus()?.maintenanceEnabled).toBe(false)
+    expect(rpc.count('status')).toBe(2)
+    expect(localStorage.length).toBe(0)
+  })
+
+  it('keeps the previous gate when the Host rejects the toggle', async () => {
+    const rpc = new FakeRpc()
+      .on('status', () => memoryStatus({ maintenanceEnabled: true }))
+      .on('setMaintenance', () => { throw new Error('This Snail Memory host is read-only') })
+    const store = new MemoryClientStore(rpc)
+    await store.loadStatus()
+
+    await expect(store.setMaintenance(false)).rejects.toThrow('read-only')
+    expect(store.getStatus()?.maintenanceEnabled).toBe(true)
+    expect(rpc.count('status')).toBe(1)
   })
 })

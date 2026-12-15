@@ -1011,3 +1011,67 @@ describe('WriterLifecycleRuntime', () => {
     await runtime.dispose()
   })
 })
+
+describe('LifecycleScheduler maintenance gate', () => {
+  it('ignores automatic requests while closed and still runs retention', async () => {
+    const store = await openStore()
+    await store.updateMeta(meta => { meta.maintenanceEnabled = false })
+    const runs: string[] = []
+    const scheduler = new LifecycleScheduler(store, {
+      idleDelayMinutes: 1,
+      retentionSweepHours: 1,
+      run: async kind => { runs.push(kind) },
+    })
+    await scheduler.start()
+    await scheduler.requestIdle('session-1')
+    await scheduler.requestReview('session-1')
+    await scheduler.requestDistill('session-1')
+    await scheduler.markDirty('workspace-1')
+    await scheduler.markGlobalDirty()
+
+    expect(store.getMeta().pending).toEqual({})
+    expect(store.getMeta().workspaceConsolidation).toEqual({})
+    expect(store.getMeta().globalDirty).toBe(false)
+
+    await vi.advanceTimersByTimeAsync(61 * 60_000)
+    await scheduler.drain()
+    expect(runs).toEqual(['retention'])
+    await scheduler.dispose()
+  })
+
+  it('still runs a consolidation the user requested explicitly while closed', async () => {
+    const store = await openStore()
+    await store.updateMeta(meta => { meta.maintenanceEnabled = false })
+    const runs: string[] = []
+    const scheduler = new LifecycleScheduler(store, {
+      run: async kind => {
+        runs.push(kind)
+        return { written: 3, batches: 0, processed: true }
+      },
+    })
+    await scheduler.start()
+    const requested = scheduler.requestConsolidation({ kind: 'global' })
+    await vi.advanceTimersByTimeAsync(0)
+
+    await expect(requested).resolves.toMatchObject({ written: 3 })
+    expect(runs).toEqual(['global-consolidate'])
+    await scheduler.dispose()
+  })
+
+  it('arms only retention on start while closed', async () => {
+    const store = await openStore()
+    await store.updateMeta(meta => {
+      meta.maintenanceEnabled = false
+      meta.globalDirty = true
+      meta.workspaceConsolidation['workspace-1'] = { dirty: true, nextConsolidationAt: null, lastConsolidationAt: null }
+    })
+    const scheduler = new LifecycleScheduler(store, { retentionSweepHours: 24, run: async () => {} })
+    await scheduler.start()
+
+    const meta = store.getMeta()
+    expect(meta.nextGlobalConsolidationAt).toBeNull()
+    expect(meta.workspaceConsolidation['workspace-1']?.nextConsolidationAt).toBeNull()
+    expect(meta.nextRetentionAt).not.toBeNull()
+    await scheduler.dispose()
+  })
+})

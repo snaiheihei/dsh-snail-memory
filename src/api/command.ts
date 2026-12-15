@@ -36,7 +36,7 @@ export async function executeMemoryCommand(
       const workspaceSchedules = Object.values(status.workspaceConsolidation).filter(consolidation => consolidation.dirty)
       const nextConsolidationAt = workspaceSchedules.map(consolidation => consolidation.nextConsolidationAt)
         .filter((value): value is string => value !== null).sort()[0]
-      return { kind: 'success', text: `Snail Memory: ${status.writable ? 'writable' : 'read-only'}; dirty workspaces=${workspaceSchedules.length}; next workspace consolidation=${formatScheduleTime(nextConsolidationAt)}; next cleanup=${formatScheduleTime(status.nextRetentionAt)}` }
+      return { kind: 'success', text: `Snail Memory: ${status.writable ? 'writable' : 'read-only'}; maintenance=${status.maintenanceEnabled ? 'on' : 'off'}; dirty workspaces=${workspaceSchedules.length}; next workspace consolidation=${formatScheduleTime(nextConsolidationAt)}; next cleanup=${formatScheduleTime(status.nextRetentionAt)}` }
     }
     let target = scope(layer)
     if (!target || !rest) return { kind: 'error', text: USAGE }

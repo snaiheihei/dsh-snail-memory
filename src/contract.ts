@@ -14,7 +14,7 @@ import type {
 export const RPC_ROUTE_PREFIX = '/snail-memory/rpc'
 export const RPC_METHODS = [
   'getSessionState', 'enable', 'disable', 'refresh', 'list', 'consolidate', 'read', 'remove', 'promote', 'remember', 'correct', 'status',
-  'getSettings', 'updateSettings', 'listWorkspaces',
+  'getSettings', 'updateSettings', 'setMaintenance', 'listWorkspaces',
 ] as const
 
 export type RpcMethod = typeof RPC_METHODS[number]
@@ -35,6 +35,12 @@ export interface CorrectRequest extends WriteRequest { readonly id: MemoryId }
 export interface ConsolidateMemoryResult {
   readonly intentId: string
   readonly written: number
+}
+export interface SetMaintenanceRequest { readonly enabled: boolean }
+export interface SetMaintenanceResult {
+  readonly enabled: boolean
+  /** Automatic intents and consolidation schedules discarded while closing the gate. */
+  readonly droppedIntents: number
 }
 
 export interface SessionLayerView {
@@ -86,6 +92,7 @@ export interface RpcRequestMap {
   readonly status: Record<string, never>
   readonly getSettings: Record<string, never>
   readonly updateSettings: MemorySettings
+  readonly setMaintenance: SetMaintenanceRequest
   readonly listWorkspaces: Record<string, never>
 }
 
@@ -104,6 +111,7 @@ export interface RpcResponseMap {
   readonly status: MemoryStatus
   readonly getSettings: MemorySettings
   readonly updateSettings: MemorySettings
+  readonly setMaintenance: SetMaintenanceResult
   readonly listWorkspaces: WorkspaceView[]
 }
 

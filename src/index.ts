@@ -146,6 +146,7 @@ async function initialize(
     lifecycle,
     settings: lifecycle,
     consolidation: lifecycle,
+    maintenance: lifecycle,
     listWorkspaces: () => ctx.workspaceRegistry.list().map(workspace => ({ id: workspaceId(workspace.id), title: workspace.title })),
   })
   const disposeApi = registerMemoryApi(ctx, controller)
@@ -159,6 +160,9 @@ async function initialize(
     const sessionId = agent.session.id
     const owner = resolveSessionWorkspace(ctx.workspaceRegistry.list(), sessionId)
     if (store.writable) {
+      if (store.getSessionState(sessionId).needsResumeBoundary === true) {
+        await lifecycle.resumeSessionBoundary(sessionId, agent.session.snapshotEvents())
+      }
       await store.updateSessionState(sessionId, state => {
         if (owner) state.workspaceId = owner
         else delete state.workspaceId

@@ -1,4 +1,4 @@
-import type { SessionStateView } from '../../src/contract.js'
+import type { MemoryStatus, SessionStateView } from '../../src/contract.js'
 import type { MemoryEntry, MemoryIndex, MemoryScope, WorkspaceId } from '../../src/store/types.js'
 import type { MemoryRpc, RpcRequestMap, RpcResponseMap } from '../../client/src/rpc.js'
 import type { MemoryRpcMethod } from '../../client/src/rpc.js'
@@ -83,4 +83,20 @@ export function deferred<T>() {
   let reject!: (reason?: unknown) => void
   const promise = new Promise<T>((res, rej) => { resolve = res; reject = rej })
   return { promise, resolve, reject }
+}
+
+export function memoryStatus(overrides: Partial<MemoryStatus> = {}): MemoryStatus {
+  return {
+    maintenanceEnabled: true,
+    workspaceConsolidation: {},
+    globalDirty: false,
+    nextGlobalConsolidationAt: null,
+    lastGlobalConsolidationAt: null,
+    nextRetentionAt: null,
+    lastRetentionAt: null,
+    lastError: null,
+    pending: {},
+    writable: true,
+    ...overrides,
+  }
 }

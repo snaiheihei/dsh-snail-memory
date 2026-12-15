@@ -307,6 +307,47 @@ export const MEMORY_STYLES = `
 .snail-memory-settings-foot p { margin: 0 auto 0 0; font-size: 13px; line-height: 1.5; color: var(--sm-muted); }
 .snail-memory-settings-foot p[role='alert'] { color: var(--sm-danger); }
 
+/* ---------- maintenance pill switch ---------- */
+.snail-memory-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
+  padding: 0 12px 0 4px;
+  border: 1px solid var(--sm-border);
+  border-radius: 999px;
+  background: var(--sm-raised);
+  color: var(--sm-ink);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+}
+.snail-memory-switch:hover:not(:disabled) { background: var(--sm-active); }
+.snail-memory-switch:disabled { color: var(--sm-faint); }
+.snail-memory-switch-track {
+  position: relative;
+  flex: none;
+  width: 34px;
+  height: 18px;
+  border-radius: 999px;
+  background: var(--sm-control);
+  transition: background .15s ease;
+}
+.snail-memory-switch-thumb {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--sm-primary-ink);
+  transition: transform .15s ease;
+}
+.snail-memory-switch[aria-checked='true'] .snail-memory-switch-track { background: var(--sm-primary); }
+.snail-memory-switch[aria-checked='true'] .snail-memory-switch-thumb { transform: translateX(16px); }
+.snail-memory-switch-note { margin: 0; font-size: 12px; line-height: 1.5; color: var(--sm-muted); }
+
 /* ---------- detail dialog ---------- */
 .snail-memory-detail-backdrop { position: fixed; z-index: 1000; inset: 0; display: grid; place-items: center; padding: 24px; background: rgba(10, 12, 16, .34); }
 .snail-memory-detail {

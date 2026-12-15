@@ -52,7 +52,10 @@ function mergeSourceRefs(existing: readonly MemorySourceRef[], incoming: readonl
 
 export async function distillSession(store: MemoryStore, options: DistillOptions): Promise<DistillResult> {
   const state = store.getSessionState(options.sessionId)
-  const position = state.distillationCursor ?? { lastEventSeq: 0, offset: 0 }
+  const position = state.distillationCursor
+    ?? (state.resumeFromSeq === undefined
+      ? { lastEventSeq: 0, offset: 0 }
+      : { lastEventSeq: state.resumeFromSeq, offset: 0 })
   if (!options.workspaceId) {
     return { written: 0, rejected: 0, entries: [], processed: false, hasMore: false, cursor: position }
   }
@@ -110,6 +113,7 @@ export async function distillSession(store: MemoryStore, options: DistillOptions
   }
   await store.updateSessionState(options.sessionId, current => {
     current.distillationCursor = { ...batch.cursor, updatedAt: now.toISOString() }
+    delete current.resumeFromSeq
   })
   return { written, rejected: parsed.rejected, entries, processed: true, hasMore: batch.hasMore, cursor: batch.cursor }
 }

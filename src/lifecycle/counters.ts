@@ -67,4 +67,13 @@ export class CompletedTurnCounter {
     this.counts.set(sessionId, count)
     return count % this.reviewEveryUserTurns === 0
   }
+
+  /** Forget turn progress so a resumed plugin counts a full cadence before its first Review. */
+  reset(): void {
+    this.pending.clear()
+    this.completed.clear()
+    this.currentTurns.clear()
+    this.counted.clear()
+    this.counts.clear()
+  }
 }

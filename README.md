@@ -16,6 +16,7 @@ DeepSeek Harness（dsh）插件：单用户、**全局 / workspace 分层**的�
 - **只追加注入**：快照通过 `agent.inject()` 作为一条 `user` 消息追加（`source.kind = "snail-memory"`），插件从不改写、替换或删除既有会话消息。
 - **可对账的注入**：每次注入带稳定 `injectionId`，区分 `desired → queued → committed`；只有观察到会话里真正落盘的 `user/message` 才算 committed，重启后按会话日志对账，不会重复注入。
 - **生命周期维护**：统计完成的真实用户轮次，按空闲时间蒸馏记忆，分别调度 workspace 与 global 的 consolidation，并按分类执行 retention 清理。会话活动只推进内存中的空闲期限，最近一次 transcript 不可用的 Session 会退避重试并在有限次数后放弃。
+- **自动维护总开关**：设置页的胶囊开关可暂停后台蒸馏与整合，暂停时丢弃计划队列中的自动任务并释放各会话的蒸馏游标；保留期清理、手动整合与 `/memory remember` 不受影响。重新开启后从当时的对话位置开始记忆并重新计一轮 Review 节奏，暂停期间的历史不会被补蒸馏。
 - **模型工具**：`snail_memory_read`（按 id 读取，大对象先返回分片清单）、`snail_memory_feedback`（对已 committed 快照里的记忆打 helpful / unhelpful / incorrect）。
 - **斜杠命令**：`/memory status`、`/memory remember workspace <text>`、`/memory correct workspace <id> <text>`、`/memory forget workspace <id>`。
 - **Web UI**：输入框左侧记忆按钮，侧栏 `Memory` 面板（全局 / 工作区 / 设置三个标签），可查看条目、引用、最近一次已提交快照与 token 估算。

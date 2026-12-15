@@ -361,3 +361,29 @@ describe('MemoryController', () => {
     expect((await controller.call('status', {})).writable).toBe(false)
   })
 })
+
+describe('maintenance gate through the controller', () => {
+  it('reports unavailable automatic maintenance when no gate is wired', async () => {
+    const { controller } = await setup()
+    await expect(controller.call('setMaintenance', { enabled: false })).rejects.toMatchObject({ code: 'invalid-operation' })
+  })
+
+  it('forwards the toggle and exposes the gate through status', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'snail-memory-gate-rpc-'))
+    roots.push(root)
+    const store = await open(root)
+    const controller = new MemoryController(store, new MemoryContextService(store, {}), {
+      resolveSession: () => undefined,
+      maintenance: {
+        setMaintenanceEnabled: async enabled => {
+          await store.updateMeta(meta => { meta.maintenanceEnabled = enabled })
+          return { enabled, droppedIntents: 3 }
+        },
+      },
+    })
+
+    expect((await controller.call('status', {})).maintenanceEnabled).toBe(true)
+    await expect(controller.call('setMaintenance', { enabled: false })).resolves.toEqual({ enabled: false, droppedIntents: 3 })
+    expect((await controller.call('status', {})).maintenanceEnabled).toBe(false)
+  })
+})

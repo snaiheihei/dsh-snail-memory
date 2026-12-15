@@ -37,6 +37,7 @@ describe('/memory command', () => {
     const service = controller(async method => {
       if (method === 'status') return {
         writable: true,
+        maintenanceEnabled: true,
         workspaceConsolidation: {
           clean: { dirty: false, nextConsolidationAt: null, lastConsolidationAt: null },
           later: { dirty: true, nextConsolidationAt: '2026-10-26T08:00:00.000Z', lastConsolidationAt: null },
@@ -51,8 +52,19 @@ describe('/memory command', () => {
 
     expect(result).toEqual({
       kind: 'success',
-      text: 'Snail Memory: writable; dirty workspaces=2; next workspace consolidation=2026-10-26 14:00:00 +08:00; next cleanup=2026-10-30 10:25:10 +08:00',
+      text: 'Snail Memory: writable; maintenance=on; dirty workspaces=2; next workspace consolidation=2026-10-26 14:00:00 +08:00; next cleanup=2026-10-30 10:25:10 +08:00',
     })
+  })
+
+  it('names a paused maintenance gate in the status summary', async () => {
+    const service = controller(async method => (method === 'status'
+      ? { writable: true, maintenanceEnabled: false, workspaceConsolidation: {}, nextRetentionAt: null }
+      : {}))
+
+    const result = await executeMemoryCommand(service, 'status', 'session-1')
+
+    expect(result.kind).toBe('success')
+    expect((result as { text: string }).text).toContain('maintenance=off')
   })
 
   it('requires an attached workspace for workspace writes', async () => {

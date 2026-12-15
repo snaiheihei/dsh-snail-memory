@@ -110,5 +110,9 @@ export function validatePayload(method: RpcMethod, payload: unknown): RpcPayload
     case 'getSettings':
     case 'listWorkspaces': return {}
     case 'updateSettings': return settings(input)
+    case 'setMaintenance': {
+      if (typeof input.enabled !== 'boolean') throw new MemoryApiError('invalid-request', 'Invalid enabled.')
+      return { enabled: input.enabled }
+    }
   }
 }

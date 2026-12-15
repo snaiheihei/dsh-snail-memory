@@ -1,6 +1,6 @@
 import type {
   ConsolidateMemoryResult, CorrectRequest, EnableRequest, LayerRequest, MemorySettings, MemoryStatus, ReadRequest, ScopeRequest, SessionRequest,
-  SessionStateView, WorkspaceView, WriteRequest, RpcPayload, RpcValue, RpcMethod, MemoryOperationResult,
+  SessionStateView, SetMaintenanceRequest, SetMaintenanceResult, WorkspaceView, WriteRequest, RpcPayload, RpcValue, RpcMethod, MemoryOperationResult,
 } from '../contract.js'
 import type { MemoryContextService, InjectionAgent } from '../context/service.js'
 import type { LifecycleIntentRunResult } from '../lifecycle/activity.js'
@@ -26,6 +26,9 @@ export interface MemorySettingsLifecycle {
 export interface MemoryConsolidationLifecycle {
   consolidateNow(scope: MemoryScope): Promise<LifecycleIntentRunResult>
 }
+export interface MemoryMaintenanceLifecycle {
+  setMaintenanceEnabled(enabled: boolean): Promise<SetMaintenanceResult>
+}
 
 export interface MemoryControllerOptions {
   readonly resolveSession: (sessionId: string) => ResolvedSession | undefined
@@ -33,6 +36,7 @@ export interface MemoryControllerOptions {
   readonly lifecycle?: MemoryWriteLifecycle
   readonly settings?: MemorySettingsLifecycle
   readonly consolidation?: MemoryConsolidationLifecycle
+  readonly maintenance?: MemoryMaintenanceLifecycle
   readonly listWorkspaces?: () => readonly WorkspaceView[]
   readonly now?: () => Date
 }
@@ -66,6 +70,7 @@ export class MemoryController {
   call(method: 'status', payload: Record<string, never>): Promise<MemoryStatus>
   call(method: 'getSettings', payload: Record<string, never>): Promise<MemorySettings>
   call(method: 'updateSettings', payload: MemorySettings): Promise<MemorySettings>
+  call(method: 'setMaintenance', payload: SetMaintenanceRequest): Promise<SetMaintenanceResult>
   call(method: 'listWorkspaces', payload: Record<string, never>): Promise<WorkspaceView[]>
   call(method: RpcMethod, payload: RpcPayload): Promise<RpcValue>
   async call(method: RpcMethod, payload: RpcPayload): Promise<RpcValue> {
@@ -85,6 +90,7 @@ export class MemoryController {
         case 'status': return { writable: this.store.writable, ...this.store.getMeta() }
         case 'getSettings': return this.settings().getSettings()
         case 'updateSettings': return await this.settings().updateSettings(payload as MemorySettings)
+        case 'setMaintenance': return await this.setMaintenance((payload as SetMaintenanceRequest).enabled)
         case 'listWorkspaces': return [...(this.options.listWorkspaces?.() ?? [])]
       }
     } catch (error) {
@@ -148,6 +154,14 @@ export class MemoryController {
     }
     const result = await this.options.consolidation.consolidateNow(scope)
     return { intentId: result.intentId, written: result.written }
+  }
+
+  private async setMaintenance(enabled: boolean): Promise<SetMaintenanceResult> {
+    const maintenance = this.options.maintenance
+    if (!maintenance) {
+      throw new MemoryApiError('invalid-operation', 'Automatic memory maintenance is unavailable.', 409)
+    }
+    return maintenance.setMaintenanceEnabled(enabled)
   }
 
   private async readMemory(request: ReadRequest): Promise<MemoryEntry> {

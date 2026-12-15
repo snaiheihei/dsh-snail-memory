@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { MemoryPage } from '../../client/src/MemoryPage.js'
 import { MemoryClientStore } from '../../client/src/store.js'
 import type { WorkspaceId } from '../../src/store/types.js'
-import { deferred, ENTRY, FakeRpc, GLOBAL_SCOPE, memoryIndex, sessionState, t, WORKSPACE_SCOPE } from './fixtures.js'
+import { deferred, ENTRY, FakeRpc, GLOBAL_SCOPE, memoryIndex, memoryStatus, sessionState, t, WORKSPACE_SCOPE } from './fixtures.js'
 
 afterEach(cleanup)
 
@@ -37,6 +37,7 @@ function readyRpc() {
       retentionDays: DEFAULT_RETENTION_DAYS,
     }))
     .on('updateSettings', settings => settings)
+    .on('status', () => memoryStatus())
 }
 
 describe('MemoryPage', () => {
@@ -426,5 +427,40 @@ describe('MemoryPage', () => {
         'long-term-decision': 730,
       },
     })
+  })
+})
+
+describe('maintenance pill switch', () => {
+  it('reflects the Host gate and toggles it without submitting the settings form', async () => {
+    let enabled = true
+    const rpc = readyRpc()
+      .on('status', () => memoryStatus({ maintenanceEnabled: enabled }))
+      .on('setMaintenance', ({ enabled: next }) => { enabled = next; return { enabled: next, droppedIntents: 4 } })
+    const store = new MemoryClientStore(rpc)
+    render(<MemoryPage sessionId="session-1" store={store} t={t} />)
+    fireEvent.click(screen.getByRole('tab', { name: 'Settings' }))
+
+    const toggle = await screen.findByRole('switch', { name: 'Enabled' })
+    expect(toggle.getAttribute('aria-checked')).toBe('true')
+
+    fireEvent.click(toggle)
+
+    expect(await screen.findByRole('switch', { name: 'Paused' })).toBeTruthy()
+    expect(enabled).toBe(false)
+    expect(rpc.calls.find(call => call.method === 'setMaintenance')?.payload).toEqual({ enabled: false })
+    expect(await screen.findByText('Automatic maintenance stopped and queued work discarded.')).toBeTruthy()
+    expect(rpc.count('updateSettings')).toBe(0)
+  })
+
+  it('keeps the Host value and reports the failure when the toggle is rejected', async () => {
+    const rpc = readyRpc().on('setMaintenance', () => { throw new Error('This Snail Memory host is read-only') })
+    const store = new MemoryClientStore(rpc)
+    render(<MemoryPage sessionId="session-1" store={store} t={t} />)
+    fireEvent.click(screen.getByRole('tab', { name: 'Settings' }))
+
+    fireEvent.click(await screen.findByRole('switch', { name: 'Enabled' }))
+
+    expect(await screen.findByText('This Snail Memory host is read-only')).toBeTruthy()
+    expect((await screen.findByRole('switch', { name: 'Enabled' })).getAttribute('aria-checked')).toBe('true')
   })
 })

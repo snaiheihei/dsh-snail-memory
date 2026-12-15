@@ -2,7 +2,7 @@ import { mkdir, open, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { randomUUID } from 'node:crypto'
 import { dirname } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
-import type { LifecycleIntent, MemoryEntry, MemoryMeta, StoreState, WorkspaceConsolidationMeta } from './types.js'
+import type { LifecycleIntent, MemoryEntry, MemoryMeta, SessionMemoryState, StoreState, WorkspaceConsolidationMeta } from './types.js'
 
 export type LegacyStoreState = Omit<StoreState, 'formatVersion' | 'entries'> & {
   readonly formatVersion: 1
@@ -19,6 +19,7 @@ export function emptyState(): StoreState {
     sessions: {},
     meta: {
       workspaceConsolidation: {},
+      maintenanceEnabled: true,
       nextRetentionAt: null,
       globalDirty: false,
       nextGlobalConsolidationAt: null,
@@ -111,8 +112,23 @@ function normalizeState<T extends StoreState | LegacyStoreState>(state: T): T {
       }
     }
   }
+  const sessions: Record<string, SessionMemoryState> = {}
+  for (const [id, session] of Object.entries(state.sessions)) {
+    const { resumeFromSeq, needsResumeBoundary, ...rest } = session as SessionMemoryState & {
+      resumeFromSeq?: unknown
+      needsResumeBoundary?: unknown
+    }
+    sessions[id] = {
+      ...rest,
+      ...(typeof resumeFromSeq === 'number' && Number.isSafeInteger(resumeFromSeq) && resumeFromSeq >= 0
+        ? { resumeFromSeq }
+        : {}),
+      ...(needsResumeBoundary === true ? { needsResumeBoundary: true } : {}),
+    }
+  }
   return {
     ...state,
+    sessions,
     entries: state.entries.map(entry => ({ ...entry, rank: normalizeRank(entry.rank) })),
     scopeRevisions: {
       ...state.scopeRevisions,
@@ -121,6 +137,7 @@ function normalizeState<T extends StoreState | LegacyStoreState>(state: T): T {
         : state.scopeRevisions.global,
     },
     meta: {
+      maintenanceEnabled: legacyMeta.maintenanceEnabled !== false,
       workspaceConsolidation,
       globalDirty: legacyMeta.globalDirty ?? false,
       nextGlobalConsolidationAt: legacyMeta.nextGlobalConsolidationAt ?? null,
